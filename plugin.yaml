@@ -1,31 +1,33 @@
 name: precleared
-version: 0.1.0
+version: 0.2.0
 manifest_version: 2
 description: >-
   Checks cold email against the law before it goes out. When the agent sends an
   email with a send tool, one of Hermes's email skills or an email API call,
-  Precleared checks each new recipient against UK (PECR, UK GDPR), US (CAN-SPAM),
-  Canadian (CASL), German, French, Australian, Irish and Dutch rules. Anything not
-  cleared goes to Hermes's approval prompt (or is refused, in block mode) with the
-  rule, its source and a signed receipt. Also adds the precleared_check and
-  precleared_verify_receipt tools.
+  Precleared checks each new recipient against the rules of 14 countries, among
+  them the UK (PECR, UK GDPR), the US (CAN-SPAM), Canada (CASL), Germany, France
+  and Australia. Anything not cleared goes to Hermes's approval prompt (or is
+  refused, in block mode) with the rule, its source and a signed receipt. Also adds
+  the precleared_check and precleared_verify_receipt tools, and /precleared key,
+  which gets a free key and saves it in one step.
 author: Precleared
 license: MIT
 homepage: https://github.com/gabrielaoimevbore-beep/hermes-precleared
 tags: [email, compliance, outbound, sales, gdpr, pecr, can-spam, casl]
-requires_hermes: ">=0.22.2"
+requires_hermes: ">=0.23.0"
 provides_tools:
   - precleared_check
   - precleared_verify_receipt
+  - precleared_get_key
 provides_hooks:
   - pre_tool_call
 config_schema:
   sender_country:
     type: str
-    choices: [GB, US]
+    choices: [GB, US, CA, DE, FR, AU, IE, NL, ES, IT, LV, AE, EG, QA]
     required: true
     label: Your business's country
-    description: Where the sending business is based, GB or US (not where the recipients are). Precleared covers UK and US senders.
+    description: Where the sending business is based, for example GB or US (not where the recipients are).
   mode:
     type: str
     choices: [ask, block, off]
@@ -62,4 +64,4 @@ config_schema:
     type: secret
     env: PRECLEARED_API_KEY
     label: Precleared API key (optional)
-    description: Without a key you get Precleared's free daily allowance. A free key from https://precleared.dev/get-key gives you your own.
+    description: Without a key you share a small free daily allowance with your network. Type /precleared key you@company.com in a chat to get a free key and save it, or get one at https://precleared.dev/get-key.

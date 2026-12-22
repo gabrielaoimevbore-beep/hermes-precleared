@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from . import client
 
@@ -103,3 +103,13 @@ def read_api_key() -> str | None:
         return None
     value = value.strip()
     return value or None
+
+
+def key_saver() -> Callable[[str], None] | None:
+    """Hermes's own helper for saving a value to the active profile's .env, or None without it."""
+    try:
+        from hermes_cli.gateway_setup_wizard import save_env_values
+    except Exception:  # noqa: BLE001 - an older or partial Hermes: the caller points to the website instead
+        logger.debug("precleared: Hermes can't save a key from here", exc_info=True)
+        return None
+    return lambda key: save_env_values(**{API_KEY_ENV: key})

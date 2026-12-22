@@ -1,7 +1,7 @@
 ---
 name: cold-email-check
-description: "Check whether a cold or marketing email to a specific address is allowed before sending it, with Precleared (UK PECR and GDPR, US CAN-SPAM, Canada CASL, Germany, France, Australia, Ireland, the Netherlands). Use before first-touch outbound or prospecting email to people who aren't already customers, or to vet a lead list. Not for transactional email, replies or opted-in newsletters."
-version: 0.1.0
+description: "Check whether a cold or marketing email to a specific address is allowed before sending it, with Precleared (UK PECR and GDPR, US CAN-SPAM, Canada CASL, Germany, France, Australia and eight more countries). Use before first-touch outbound or prospecting email to people who aren't already customers, or to vet a lead list. Not for transactional email, replies or opted-in newsletters."
+version: 0.2.0
 author: Precleared
 license: MIT
 metadata:
@@ -23,7 +23,7 @@ Check each new recipient once, before the first cold email, when:
 - the email markets or sells something (a product, a service, a partnership) to someone who hasn't asked to hear from the sender and isn't already a customer. Having someone's address from a business card, a form or a directory is not the same as them asking to hear from the sender, and
 - there is a specific address to check. A template with no recipients needs no check.
 
-Precleared covers senders based in the UK or the US. It has full rules for recipients in the UK, the US, Canada, Germany, France, Australia, Ireland and the Netherlands; for many other European countries it answers `consent_needed`, and elsewhere `unknown`.
+Precleared has full rules for senders and recipients in 14 countries: the UK, the US, Canada, Germany, France, Australia, Ireland, the Netherlands, Spain, Italy, Latvia, the United Arab Emirates, Egypt and Qatar. For recipients in many other European countries it answers `consent_needed`, and elsewhere `unknown`.
 
 Skip transactional email (receipts, invoices, password resets, delivery updates), replies in a thread the recipient started, and newsletters to people who opted in. Check again if the pitch, or where the address came from, changes.
 
@@ -41,7 +41,7 @@ The verdict depends on the facts. Take them from the user or the lead data, and 
 | `pitch_relevant` | `true` if the offer relates to the recipient's job or business, `false` if it doesn't. Leave it out if unsure. |
 | `existing_customer` | `true` if they have bought from the sender before. |
 
-The sending business's country (GB or US) comes from the plugin settings. If `precleared_check` says it isn't set, ask the user where their business is based and give them the command from the error to set it.
+The sending business's country comes from the plugin settings. If `precleared_check` says it isn't set, ask the user where their business is based and give them the command from the error to set it.
 
 ## Act on the verdict
 
@@ -65,13 +65,12 @@ Check each distinct address once with `precleared_check`, one call per address, 
 
 Save the receipt id with the lead, in a CRM note or a column of the sheet. The receipt records what was asked, what was answered and when. Anyone with the id can open it at `https://precleared.dev/r/<receipt_id>`, and `precleared_verify_receipt` returns it with its signature.
 
-## Limits and keys
+## Allowance and keys
 
-- Without a key, Precleared gives a small free daily allowance, shared by everyone on the same network.
-- A free key from https://precleared.dev/get-key gives the user their own allowance. They add it as `PRECLEARED_API_KEY` in the plugin's settings. Never ask for the key in the chat and never write it into files or messages.
-- Paid packs add checks that don't expire: https://precleared.dev/#pricing
-
-If a check says the allowance is used up or the key has no checks left, stop checking, tell the user how many addresses are left unchecked and pass on the link from the error. Don't try to get round the limit.
+- Without a key, Precleared gives a small free daily allowance, shared by everyone on the same network. A free key gives the user their own, much bigger one.
+- When a check says the allowance without a key is used up, tell the user how many addresses are left unchecked. Ask whether they'd like a free key, and which email address to use for it. Say that a welcome email goes to that address and that making a key accepts Precleared's terms (precleared.dev/terms). If they say yes, call `precleared_get_key` with that address. Hermes asks them to approve it, then saves the key, and you can check the rest. They can also type `/precleared key you@company.com` themselves.
+- When a key has run out, stop checking and pass on the options in the message, with their links. Buying is the user's decision: never pay for checks unless they ask you to.
+- Never ask for a key in the chat and never write one into files or messages. Don't try to get round the limit.
 
 ## Good to know
 

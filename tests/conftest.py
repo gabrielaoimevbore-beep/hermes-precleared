@@ -34,7 +34,7 @@ def _load_package():
 
 plugin = _load_package()
 
-from hermes_precleared import cache, client, gate, hooks, schemas, settings, tools  # noqa: E402
+from hermes_precleared import cache, client, gate, hooks, keys, schemas, settings, tools  # noqa: E402
 
 RECEIPT = "cc_rcpt_0123456789ABCDEF"
 
@@ -64,6 +64,14 @@ class FakeCtx:
         self.tools: dict[str, dict[str, Any]] = {}
         self.hooks: dict[str, list[Callable]] = {}
         self.skills: dict[str, tuple[Path, str]] = {}
+        self.commands: dict[str, dict[str, Any]] = {}
+        self.cli: dict[str, dict[str, Any]] = {}
+
+    def register_command(self, name, handler, description="", args_hint="", argument_mode=None, busy_policy=None):
+        self.commands[name] = {"handler": handler, "description": description, "args_hint": args_hint}
+
+    def register_cli_command(self, name, help="", setup_fn=None, handler_fn=None):
+        self.cli[name] = {"setup": setup_fn, "handler": handler_fn}
 
     def get_config(self, key: str, default: Any = None) -> Any:
         return self.config.get(key, default)

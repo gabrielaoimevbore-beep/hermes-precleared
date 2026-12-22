@@ -2,7 +2,7 @@
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin that checks cold email against the law before it goes out.
 
-Whether a business can send someone a cold email depends on facts you can't see in the address. A UK sole trader needs consent first where a limited company doesn't. Germany wants prior consent even for business email. Canada's CASL depends on whether the address was published. [Precleared](https://precleared.dev) looks those facts up for each recipient and applies UK PECR and UK GDPR, US CAN-SPAM, Canada's CASL, and the German, French, Australian, Irish and Dutch rules. It answers `ok_to_email`, `consent_needed`, `blocked` or `unknown`, with the rule that decided it, its source and a signed receipt.
+Whether a business can send someone a cold email depends on facts you can't see in the address. A UK sole trader needs consent first where a limited company doesn't. Germany wants prior consent even for business email. Canada's CASL depends on whether the address was published. [Precleared](https://precleared.dev) looks those facts up for each recipient and applies the rules of 14 countries: the UK (PECR and UK GDPR), the US (CAN-SPAM), Canada (CASL), Germany, France, Australia, Ireland, the Netherlands, Spain, Italy, Latvia, the United Arab Emirates, Egypt and Qatar. It answers `ok_to_email`, `consent_needed`, `blocked` or `unknown`, with the rule that decided it, its source and a signed receipt.
 
 This plugin puts that check in front of your agent's email.
 
@@ -10,6 +10,7 @@ This plugin puts that check in front of your agent's email.
 
 - **A pre-send check.** When the agent sends an email (see [which sends it checks](#which-sends-it-checks)), the plugin checks each new recipient first. If every recipient comes back `ok_to_email`, the email goes out untouched. If not, the call goes to Hermes's own approval prompt with the verdict, the rule and the receipt, so you decide. In `block` mode it is refused instead.
 - **Two tools.** `precleared_check` checks one address and returns the verdict, the footer requirements and the next step, so the agent can check before it writes. `precleared_verify_receipt` fetches a signed receipt to show a client or an auditor.
+- **A free key in one step.** `/precleared key you@company.com` in any Hermes chat, or `hermes precleared key you@company.com` in a terminal, gets a free key and saves it. If the agent runs out of checks without a key, it can offer the same thing with `precleared_get_key`; Hermes asks you before it runs.
 - **A skill**, `precleared:cold-email-check`, that tells the agent when to check, which facts to pass and what to do with each verdict.
 
 The plugin never sends email, never approves anything itself, and never changes what the agent sends.
@@ -36,7 +37,7 @@ What it can't see:
    hermes plugins install gabrielaoimevbore-beep/hermes-precleared --enable
    ```
 
-2. Tell it where your business is based, `GB` or `US` (not where your prospects are):
+2. Tell it where your business is based, for example `GB` or `US` (not where your prospects are):
 
    ```bash
    hermes config set plugins.entries.precleared.settings.sender_country GB
@@ -49,7 +50,13 @@ What it can't see:
    hermes config set plugins.entries.precleared.settings.pitch "bookkeeping software for dental practices"
    ```
 
-4. Optional: add a free API key from [precleared.dev/get-key](https://precleared.dev/get-key) for your own daily allowance. In the Hermes desktop app it goes in **Settings → Plugins → Precleared**. Otherwise add a line `PRECLEARED_API_KEY=your-key` to the `.env` file that `hermes config env-path` shows.
+4. Recommended: get a free key, so you aren't sharing a small allowance with your network. In any Hermes chat, type:
+
+   ```
+   /precleared key you@company.com
+   ```
+
+   Or run `hermes precleared key you@company.com` in a terminal (the chat command also works if you've set `plugins.isolation` to `host`; the terminal one doesn't). Precleared makes the key, sends a welcome email to that address, and Hermes saves the key as `PRECLEARED_API_KEY`. Making a key accepts [Precleared's terms](https://precleared.dev/terms). No card needed. If you already have a key, add it in **Settings → Plugins → Precleared**, or as a line `PRECLEARED_API_KEY=your-key` in the `.env` file that `hermes config env-path` shows.
 
 Start a new Hermes session and the check is on. In the desktop app, every setting is also on the plugin's page under Settings → Plugins.
 
@@ -59,7 +66,7 @@ All under `plugins.entries.precleared.settings`:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `sender_country` | (none, required) | Where the sending business is based: `GB` or `US`. Until it's set, every email send stops and asks you to set it. |
+| `sender_country` | (none, required) | Where the sending business is based: `GB`, `US`, `CA`, `DE`, `FR`, `AU`, `IE`, `NL`, `ES`, `IT`, `LV`, `AE`, `EG` or `QA`. Until it's set, every email send stops and asks you to set it. |
 | `mode` | `ask` | `ask`: emails that aren't cleared go to Hermes's approval prompt. `block`: they're refused. `off`: no pre-send check (the tools still work). |
 | `address_source` | `unknown` | Where your addresses come from: `published` (their website, a profile or a directory), `bought`, `scraped`, `given` or `unknown`. |
 | `pitch` | (empty) | What your emails offer, in a few words. Used to judge relevance to the recipient's job. |
@@ -79,7 +86,13 @@ The API key is a secret stored by Hermes as `PRECLEARED_API_KEY`, never in `conf
 
 ## Cost
 
-Checks use your Precleared allowance. Without a key you get 10 checks a day, shared by everyone on the same network. A free key gives you 25 a day of your own. Packs of checks that don't expire are on [precleared.dev](https://precleared.dev/#pricing). Each address is checked once and the answer is reused for 30 days, so a follow-up email to the same person doesn't use another check (an `unknown` answer is asked again next time). When the allowance runs out, emails to unchecked addresses are held (sent to the approval prompt, or refused in `block` mode) with a link to get a key.
+Checks use your Precleared allowance:
+
+- **Without a key:** 3 checks a day, shared by everyone on the same network.
+- **With a free key:** 100 checks a day for 14 days, starting with your first check, then 100 a month.
+- **More:** plans and packs are on [precleared.dev](https://precleared.dev/#pricing).
+
+Each address is checked once and the answer is reused for 30 days, so a follow-up email to the same person doesn't use another check (an `unknown` answer is asked again next time). When the allowance runs out, emails to unchecked addresses are held (sent to the approval prompt, or refused in `block` mode), and the message says how to get a free key or more checks.
 
 A check usually takes a second or two, and the plugin always finishes within 26 seconds, inside Hermes's 30-second limit for hooks. If you've lowered `plugins.hook_callback_timeout`, keep it at 30 or more.
 
@@ -87,8 +100,9 @@ A check usually takes a second or two, and the plugin always finishes within 26 
 
 What a user should know before installing:
 
-- **Network calls go to one host, `precleared.dev`, over HTTPS.** A check sends the recipient's email address, your sender country, the address source, your pitch and, if set, your prospects' country, plus any facts the agent passes to `precleared_check` (recipient country, company number, whether they're an existing customer, whether the pitch is relevant). `precleared_verify_receipt` sends a receipt id. Nothing else about you, your messages or the email's content is sent.
-- **Your API key**, if you add one, is read through Hermes's secret store and sent only in the `Authorization` header to `precleared.dev`. It never appears in messages, logs or files the plugin writes.
+- **Network calls go to one host, `precleared.dev`, over HTTPS.** A check sends the recipient's email address, your sender country, the address source, your pitch and, if set, your prospects' country, plus any facts the agent passes to `precleared_check` (recipient country, company number, whether they're an existing customer, whether the pitch is relevant). `precleared_verify_receipt` sends a receipt id. Getting a free key sends the email address you give, once. Nothing else about you, your messages or the email's content is sent.
+- **Your API key** is read through Hermes's secret store and sent only in the `Authorization` header to `precleared.dev`. A key made with `/precleared key` is saved with Hermes's own helper, in the `.env` file Hermes keeps for the active profile. The key never appears in messages, tool results, logs or files the plugin writes.
+- **Getting a key asks you first.** The agent can only call `precleared_get_key` through Hermes's approval prompt. If you've switched approvals off, Hermes approves it like any other prompt.
 - **A local cache** in Hermes's per-plugin data folder keeps each verdict for 30 days (at most 2,000 entries): a hash of the address, the verdict, a short reason and the receipt id. No addresses are stored in it, and approvals you save with "always" are kept by Hermes under a hash too.
 - **No shell commands, no background processes, no telemetry.** The plugin reads the tool calls Hermes shows its hook, and nothing outside its own data folder.
 

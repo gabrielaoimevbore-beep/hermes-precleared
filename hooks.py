@@ -12,7 +12,9 @@ setting:
 - off: no checks.
 
 The hook never approves anything itself, and every check finishes inside
-Hermes's default 30-second hook budget.
+Hermes's default 30-second hook budget. It also sends precleared_get_key to
+the same approval prompt, whatever the mode, so a free key is only made when
+the user says yes.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from typing import Any, Callable
 
 from . import cache as cache_mod
 from . import client, gate
+from .keys import valid_email
 from .settings import SET_COMMAND, Settings, read_api_key, read_settings
 
 logger = logging.getLogger(__name__)
@@ -37,6 +40,7 @@ MAX_CHECKS_PER_SEND = 10
 MAX_LINES = 5
 MAX_MESSAGE = 1800
 TOO_MANY = "too_many"
+GET_KEY_TOOL = "precleared_get_key"
 
 ASK_TAIL = (
     "If this isn't a cold or marketing email (for example a reply, a message to an existing "
@@ -137,6 +141,37 @@ def describe(outcome: Outcome) -> str:
     return text
 
 
+def describe_all(outcomes: list[Outcome]) -> list[str]:
+    """One line per recipient, except that recipients held for the same problem share one line."""
+    by_error: dict[str, list[str]] = {}
+    for outcome in outcomes:
+        if outcome.error:
+            by_error.setdefault(outcome.error, []).append(outcome.email)
+    lines: list[str] = []
+    for outcome in outcomes:
+        if not outcome.error:
+            lines.append(describe(outcome))
+        elif outcome.error in by_error:
+            emails = by_error.pop(outcome.error)
+            who = ", ".join(emails[:MAX_LINES]) + (f" and {len(emails) - MAX_LINES} more" if len(emails) > MAX_LINES else "")
+            lines.append(f"- {who}: not checked. {outcome.error}")
+    shown = lines[:MAX_LINES]
+    return shown + ([f"- And {len(lines) - MAX_LINES} more."] if len(lines) > MAX_LINES else [])
+
+
+def key_request(args: Any) -> dict[str, str] | None:
+    """The approval for precleared_get_key: what will happen, in the user's own prompt."""
+    email = valid_email((args or {}).get("email") if isinstance(args, dict) else "")
+    if not email:
+        return None  # the tool answers with what's missing; nothing is made
+    message = (
+        f"Get a free Precleared key for {email}? Precleared will make the key and send a welcome email to "
+        f"that address, and Hermes will save the key. This accepts Precleared's terms ({client.TERMS_URL}). "
+        "No card needed."
+    )
+    return {"action": "approve", "message": message, "rule_key": "precleared:key:" + _digest([email])}
+
+
 def _context(detection: gate.Detection) -> str:
     parts = [f"via {detection.channel}"] if detection.channel else []
     if detection.subject:
@@ -154,9 +189,7 @@ def held_message(held: list[Outcome], total: int, detection: gate.Detection) -> 
     lines = [head + _context(detection) + "."]
     checked = [o for o in held if o.error != TOO_MANY]
     too_many = [o.email for o in held if o.error == TOO_MANY]
-    lines += [describe(o) for o in checked[:MAX_LINES]]
-    if len(checked) > MAX_LINES:
-        lines.append(f"- And {len(checked) - MAX_LINES} more.")
+    lines += describe_all(checked)
     if too_many:
         shown = ", ".join(too_many[:MAX_LINES])
         if len(too_many) > MAX_LINES:
@@ -205,7 +238,7 @@ def make_pre_tool_call(
             return directive(
                 settings.mode,
                 f"Precleared can't check this email to {who}{_context(detection)} yet, because the "
-                f"country the business sends from isn't set. Set it with: {SET_COMMAND} (or US).",
+                f"country the business sends from isn't set. Set it with: {SET_COMMAND} (or your country's code).",
                 "precleared:setup:" + _digest(recipients),
             )
         first_body, _ = check_body(settings, recipients[0])
@@ -232,6 +265,8 @@ def make_pre_tool_call(
         return directive(settings.mode, held_message(held, len(recipients), detection), rule_key_for(held))
 
     def pre_tool_call(tool_name: str = "", args: Any = None, task_id: str = "", **kwargs: Any) -> dict[str, str] | None:
+        if tool_name == GET_KEY_TOOL:
+            return key_request(args)
         try:
             settings = read_settings(ctx)
             if settings.mode == "off":

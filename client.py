@@ -19,10 +19,12 @@ from typing import Any, Callable
 BASE_URL = "https://precleared.dev"
 CHECK_URL = f"{BASE_URL}/api/v1/check"
 RECEIPT_URL = f"{BASE_URL}/api/v1/receipt"
+KEYS_URL = f"{BASE_URL}/api/v1/keys"
 GET_KEY_URL = f"{BASE_URL}/get-key"
+TERMS_URL = f"{BASE_URL}/terms"
 BUY_URL = f"{BASE_URL}/buy"
 RECEIPT_PAGE_URL = f"{BASE_URL}/r/"
-USER_AGENT = "hermes-precleared/0.1.0 (+https://github.com/gabrielaoimevbore-beep/hermes-precleared)"
+USER_AGENT = "hermes-precleared/0.2.0 (+https://github.com/gabrielaoimevbore-beep/hermes-precleared)"
 
 # Precleared answers within about 25 seconds even when a company register is slow.
 # The pre-send hook runs inside Hermes's 30-second hook budget, so it passes a
@@ -34,9 +36,12 @@ MAX_LINK = 2048
 VERDICTS = ("ok_to_email", "consent_needed", "blocked", "unknown")
 DEFINITE_VERDICTS = ("ok_to_email", "consent_needed", "blocked")
 ADDRESS_SOURCES = ("published", "bought", "scraped", "given", "unknown")
-SENDER_COUNTRIES = ("GB", "US")
+# Where the sending business can be based: every country Precleared has rules for.
+SENDER_COUNTRIES = ("GB", "US", "CA", "DE", "FR", "AU", "IE", "NL", "ES", "IT", "LV", "AE", "EG", "QA")
+COUNTRY_LIST = "GB, US, CA, DE, FR, AU, IE, NL, ES, IT, LV, AE, EG or QA"
 RECEIPT_ID_RE = re.compile(r"^cc_rcpt_[0-9A-Z]{16}$")
 COUNTRY_RE = re.compile(r"^[A-Za-z]{2}$")
+KEY_RE = re.compile(r"^pc_live_[A-Za-z0-9]{32}$")
 ADDRESS_RE = re.compile(r"[^\s<>@,;:\"']+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 
 # A function with urllib.request.urlopen's shape. Tests pass a fake one.
@@ -161,8 +166,8 @@ def build_check_body(
     sender = clean_text(sender_country).upper()
     if sender not in SENDER_COUNTRIES:
         return {}, (
-            "Precleared needs the sending business's country, GB or US. Set sender_country in the "
-            "Precleared plugin settings (it covers senders based in the UK or the US only)."
+            f"Precleared needs the sending business's country, one of {COUNTRY_LIST}. Set "
+            "sender_country in the Precleared plugin settings."
         )
     source = clean_text(address_source).lower() or "unknown"
     if source not in ADDRESS_SOURCES:
@@ -226,6 +231,52 @@ def one_line_reason(body: dict[str, Any]) -> str:
     return text if len(text) <= 400 else text[:397].rstrip() + "..."
 
 
+KEY_COMMAND = "/precleared key you@company.com"
+
+
+def _our_link(value: Any) -> str:
+    """A link to precleared.dev, or "". Links are never shortened, so they always work."""
+    return value if is_https_link(value) and value.startswith(f"{BASE_URL}/") else ""
+
+
+def _first_sentence(text: str) -> str:
+    """The first sentence, so a long API message can't push the links below out of sight."""
+    head = re.split(r"(?<=[.!?])\s", text.strip(), maxsplit=1)[0]
+    return head if len(head) <= 300 else head[:297].rstrip() + "..."
+
+
+def _no_key_limit(body: dict[str, Any], text: str) -> str:
+    """The free checks without a key are used up: how to get a key, in one step."""
+    # for_your_user is one short sentence for the person, with today's terms and a link.
+    said = re.sub(r"^please tell your user:\s*", "", clean_text(body.get("for_your_user")), flags=re.IGNORECASE)
+    said = said or _first_sentence(text) or "Precleared's free checks without a key are used up for today."
+    said = said[:1].upper() + said[1:]
+    link = _our_link(body.get("continue_url")) or _our_link(body.get("get_key_url")) or GET_KEY_URL
+    how = f"To get a free key here, type {KEY_COMMAND}"
+    # A sentence that ends in a link has no full stop, so the next one starts on its own line.
+    said += " " if said.endswith((".", "!", "?")) else "\n"
+    return f"{said}{how}." if link in said else f"{said}{how}, or enter your email at {link}"
+
+
+def _out_of_checks(body: dict[str, Any], text: str) -> str:
+    """This key has no checks left: the reason, then each way to carry on with its own link."""
+    lines = [_first_sentence(text) or "This Precleared key has no checks left for now."]
+    options: list[tuple[str, str]] = []
+    recommended = body.get("recommended") if isinstance(body.get("recommended"), dict) else {}
+    link = _our_link(recommended.get("url"))
+    price, per_day = clean_text(recommended.get("price")), recommended.get("per_day")
+    if link and price and isinstance(per_day, int):
+        options.append((f"{price} for {per_day} checks a day", link))
+    packs = body.get("packs") if isinstance(body.get("packs"), list) else []
+    for pack in packs[:3]:
+        if isinstance(pack, dict) and _our_link(pack.get("url")) and isinstance(pack.get("checks"), int):
+            options.append((f"\u00a3{pack.get('price_gbp')} for {pack['checks']:,} checks", _our_link(pack.get("url"))))
+    if not options:
+        options.append(("More checks", _our_link(body.get("buy_url")) or BUY_URL))
+    lines += [f"{label}: {url}" for label, url in options]
+    return "\n".join(lines)
+
+
 def error_message(result: ApiResult, api_key: str | None = None) -> str:
     """A plain message for anything other than a successful answer."""
     if result.error:
@@ -243,20 +294,14 @@ def error_message(result: ApiResult, api_key: str | None = None) -> str:
             f"{GET_KEY_URL} and update PRECLEARED_API_KEY in the plugin settings."
         )
     elif status == 402:
-        link = body.get("buy_url") if is_https_link(body.get("buy_url")) else BUY_URL
-        text = for_person or api_message or "Today's free checks on this key are used and it has no credits left."
-        if link not in text:
-            text += f" More checks: {link}"
+        text = _out_of_checks(body, for_person or api_message)
     elif status == 429 and body.get("error") == "rate_limited":
         text = "Precleared is getting too many checks from this key at once."
         retry = body.get("retry_after")
         if isinstance(retry, (int, float)) and not isinstance(retry, bool) and 0 < retry <= 3600:
             text += f" Try again in {int(retry)} seconds."
     elif status == 429:
-        link = body.get("get_key_url") if is_https_link(body.get("get_key_url")) else GET_KEY_URL
-        text = for_person or api_message or "Precleared's free daily allowance is used up for today."
-        if link not in text:
-            text += f" A free key gives you your own allowance: {link}"
+        text = _no_key_limit(body, for_person or api_message)
     else:
         text = f"Precleared returned an unexpected answer (HTTP {status}). Try again shortly."
     return redact(text, api_key)
@@ -287,6 +332,12 @@ def normalise_receipt_id(value: Any) -> str:
     if candidate.lower().startswith("cc_rcpt_"):
         candidate = "cc_rcpt_" + candidate[8:].upper()
     return candidate if RECEIPT_ID_RE.match(candidate) else ""
+
+
+def create_key(email: str, *, timeout: float = DEFAULT_TIMEOUT, opener: Opener | None = None) -> ApiResult:
+    """Ask Precleared for a free key. The key itself comes back once, in the 201 body."""
+    body = {"email": email, "use_case": "Hermes: cold-email check before each send"}
+    return call("POST", KEYS_URL, None, json_body=body, timeout=timeout, opener=opener)
 
 
 def get_receipt(

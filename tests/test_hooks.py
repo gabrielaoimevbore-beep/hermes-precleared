@@ -144,6 +144,25 @@ def test_failed_checks_hold_the_email_and_are_not_cached(ctx, make_hook):
     assert len(opener.requests) == 2
 
 
+def test_recipients_held_for_the_same_reason_share_one_line(ctx, make_hook):
+    link = "https://precleared.dev/get-key?ref=limit"
+    hook, _ = make_hook(ctx, lambda body, request: (429, {"error": "daily_limit", "message": "Used for today.", "get_key_url": link}))
+    result = hook(tool_name=SEND, args={"to": [f"p{i}@acme.co.uk" for i in range(4)]})
+    assert result["message"].count("Used for today.") == 1 and result["message"].count(link) == 1
+    assert "- p0@acme.co.uk, p1@acme.co.uk, p2@acme.co.uk, p3@acme.co.uk: not checked." in result["message"]
+
+
+def test_getting_a_key_always_asks_the_user(make_hook):
+    for mode in ("ask", "block", "off"):
+        hook, opener = make_hook(FakeCtx({"mode": mode}), by_email({}))
+        result = hook(tool_name="precleared_get_key", args={"email": "Sam@Acme.co.uk"})
+        assert result["action"] == "approve"
+        assert "sam@acme.co.uk" in result["message"] and "https://precleared.dev/terms" in result["message"]
+        assert "@" not in result["rule_key"] and opener.requests == []
+    assert hook(tool_name="precleared_get_key", args={"email": "nobody"}) is None
+    assert hook(tool_name="precleared_get_key", args=None) is None
+
+
 def test_the_key_is_sent_but_never_shown(ctx, make_hook):
     key = "pc_live_supersecret"
 

@@ -6,8 +6,9 @@ PRECLEARED_CHECK = {
     "name": "precleared_check",
     "description": (
         "Check whether a cold or marketing email to one address is allowed before you send it. "
-        "Covers recipients in the UK (PECR, UK GDPR), the US (CAN-SPAM), Canada (CASL), Germany, "
-        "France, Australia, Ireland and the Netherlands, for businesses based in the UK or the US. "
+        "Covers recipients, and businesses based, in the UK (PECR, UK GDPR), the US (CAN-SPAM), "
+        "Canada (CASL), Germany, France, Australia, Ireland, the Netherlands, Spain, Italy, Latvia, "
+        "the United Arab Emirates, Egypt and Qatar. "
         "Call it once per new recipient who is not already a customer, before the first email, "
         "including every address in a lead list. Act on the verdict: ok_to_email means send, with "
         "a footer that meets footer_text; consent_needed and blocked mean don't send and follow "
@@ -84,5 +85,26 @@ PRECLEARED_VERIFY_RECEIPT = {
             },
         },
         "required": ["receipt_id"],
+    },
+}
+
+PRECLEARED_GET_KEY = {
+    "name": "precleared_get_key",
+    "description": (
+        "Get the user a free Precleared API key and save it in Hermes, so checks can carry on after "
+        "the free allowance without a key is used up. Only call it when a check says that allowance "
+        "is used up, and only after the user has said yes and told you which email address to use. "
+        "Never guess an address or reuse one from their mail. Hermes also asks the user to approve it. "
+        "The key is saved for them and is never shown to you."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "email": {
+                "type": "string",
+                "description": "The email address the user gave for the key.",
+            },
+        },
+        "required": ["email"],
     },
 }

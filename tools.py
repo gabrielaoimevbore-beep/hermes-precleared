@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from . import cache as cache_mod
 from . import client
+from .keys import get_free_key
 from .settings import SET_COMMAND, read_api_key, read_settings
 
 logger = logging.getLogger(__name__)
@@ -68,9 +69,9 @@ def make_check_handler(
         if not settings.configured:
             return {
                 "error": (
-                    "Precleared needs the country the sending business is based in, GB or US. Ask "
-                    f"the user, then set it with: {SET_COMMAND} (or US). Precleared covers senders "
-                    "based in the UK or the US only."
+                    "Precleared needs the country the sending business is based in, one of "
+                    f"{client.COUNTRY_LIST}. Ask the user, then set it with: {SET_COMMAND} "
+                    "(or their country's code)."
                 )
             }
         body, problem = client.build_check_body(
@@ -156,5 +157,17 @@ def make_receipt_handler(
         except Exception:  # noqa: BLE001 - handlers return errors, never raise
             logger.exception("precleared: precleared_verify_receipt failed")
             return _json({"error": "Fetching the receipt failed unexpectedly. Try again shortly."})
+
+    return handler
+
+
+def make_get_key_handler(**kwargs: Any) -> Callable[..., str]:
+    def handler(args: dict[str, Any] | None = None, **_: Any) -> str:
+        try:
+            result = get_free_key((args or {}).get("email") if isinstance(args, dict) else "", **kwargs)
+            return _json({"saved": result.ok, "message": result.message} if result.ok else {"error": result.message})
+        except Exception:  # noqa: BLE001 - handlers return errors, never raise
+            logger.exception("precleared: precleared_get_key failed")
+            return _json({"error": "Getting a key failed unexpectedly. Try again shortly."})
 
     return handler
